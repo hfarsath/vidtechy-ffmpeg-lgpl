@@ -34,6 +34,8 @@ export const ALLOWED_ENABLES: ReadonlySet<string> = new Set([
   '--enable-videotoolbox',
   '--enable-audiotoolbox',
   '--enable-cross-compile',
+  // Device switches take a value; only these exact ones are allowed.
+  '--enable-indev=lavfi',
 ]);
 
 const REQUIRED_ENCODERS: Record<TargetId, string[]> = {
@@ -53,7 +55,8 @@ export function checkBuildconf(buildconf: string): string[] {
     .slice(at + 'configuration:'.length)
     .split(/\s+/)
     .filter((f) => f.startsWith('--enable-'))
-    .map((f) => f.split('=')[0] ?? f);
+    // --enable-indev=<name> keeps its value (the device name matters); other flags drop it.
+    .map((f) => (f.startsWith('--enable-indev=') ? f : (f.split('=')[0] ?? f)));
   const out: string[] = [];
   for (const f of new Set(flags)) {
     if (!ALLOWED_ENABLES.has(f)) out.push(`not on the allow-list: ${f}`);

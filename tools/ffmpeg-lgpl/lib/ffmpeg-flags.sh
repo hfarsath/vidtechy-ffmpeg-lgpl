@@ -21,7 +21,7 @@ ffmpeg_configure_flags() {
 
   # Shared by every target. --disable-network: Studio downloads files itself, FFmpeg needs no TLS.
   # No capture/playback devices (Studio renders files only; on Windows the vfwcap device would
-  # also import AVICAP32.dll).
+  # also import AVICAP32.dll), except lavfi: `-f lavfi -i color=...` makes test and title clips.
   printf '%s\n' \
     --disable-autodetect \
     --enable-static \
@@ -32,6 +32,7 @@ ffmpeg_configure_flags() {
     --disable-ffplay \
     --disable-network \
     --disable-indevs \
+    --enable-indev=lavfi \
     --disable-outdevs \
     --enable-zlib \
     --enable-libfreetype \
@@ -70,11 +71,13 @@ ffmpeg_configure_flags() {
       # libopenh264 is linked dynamically: the noopenh264 stub ships next to ffmpeg, and the
       # app puts Cisco's binary first via LD_LIBRARY_PATH. build.sh sets RUNPATH=$ORIGIN with
       # patchelf afterwards ($ORIGIN does not survive configure/make/shell quoting).
+      # -static-libgcc: no libgcc_s.so.1 dependency (only glibc and the stub stay dynamic).
       printf '%s\n' \
         --enable-iconv \
         --enable-pthreads \
         --enable-libfontconfig \
-        --enable-libopenh264
+        --enable-libopenh264 \
+        --extra-ldflags=-static-libgcc
       ;;
   esac
 }
