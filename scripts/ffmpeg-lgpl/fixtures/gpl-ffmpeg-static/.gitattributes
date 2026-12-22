@@ -1,0 +1,2 @@
+# Fixtures: exact output of the GPL ffmpeg-static b6.1.1 win32-x64 build (ffmpeg -L, -buildconf, -encoders), kept as-is.
+* -text

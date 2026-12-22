@@ -1,0 +1,3 @@
+node_modules/
+tools/ffmpeg-lgpl/dist/
+tools/ffmpeg-lgpl/out/

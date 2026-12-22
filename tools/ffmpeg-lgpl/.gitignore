@@ -1,0 +1,3 @@
+# Downloaded sources and build trees (dist/ and out/ are ignored by the root .gitignore).
+sources/
+work/

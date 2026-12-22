@@ -1,0 +1,36 @@
+# FFmpeg in VidTechy Studio: licence notice (@TARGET@)
+
+VidTechy Studio runs the programs `ffmpeg` and `ffprobe` as separate processes. They are built
+from **FFmpeg @FFMPEG_VERSION@** (https://ffmpeg.org) and are licensed under the
+**GNU Lesser General Public License, version 2.1 or (at your option) any later version**
+(LGPL-2.1-or-later). This software uses code of FFmpeg licensed under the LGPLv2.1, and its
+source can be downloaded here:
+
+  @SOURCE_URL@
+
+That archive holds the unmodified source of FFmpeg and of every library listed below, and the
+scripts used to build these exact binaries (`tools/ffmpeg-lgpl/`). Build instructions:
+@REPO_URL@ (README.md). Release: `@RELEASE@`.
+
+You may replace the bundled `ffmpeg` and `ffprobe` with your own build. VidTechy Studio looks for
+them in its `resources/bin` folder and does not check their contents.
+
+FFmpeg was configured with:
+
+```
+@CONFIGURATION@
+```
+
+No GPL or nonfree component is included: the build is configured without `--enable-gpl`,
+`--enable-nonfree` and `--enable-version3`, and is checked for this on every build.
+
+## Libraries linked into ffmpeg and ffprobe
+
+| Library | Version | Licence |
+|---|---|---|
+@LIBRARIES@
+
+FreeType: Portions of this software are copyright © @FREETYPE_YEAR@ The FreeType Project
+(www.freetype.org). All rights reserved.
+@OPENH264_SECTION@
+The full licence texts follow.

@@ -1,0 +1,293 @@
+# Builds and checks the LGPL FFmpeg + ffprobe for Windows x64, macOS arm64/x64 and Linux x64.
+# Lives in the public build repo as .github/workflows/ffmpeg-lgpl.yml (copied there by
+# tools/ffmpeg-lgpl/export-public.sh); it is not a workflow of the Studio repo.
+#
+# Manual run (workflow_dispatch): builds, checks and uploads artifacts, no release.
+# Tag lgpl-*: the same, then a DRAFT GitHub Release with the binaries, notices and the LGPL
+# source bundle. A person reviews and publishes the draft.
+name: LGPL FFmpeg
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Release name used in file names and notices (e.g. lgpl-n9.1-test)
+        required: true
+        default: lgpl-n9.1-test
+  push:
+    tags: ['lgpl-*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ffmpeg-lgpl-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  RELEASE: ${{ inputs.release || github.ref_name }}
+  MESON_VERSION: 1.9.1
+  NINJA_VERSION: 1.13.0
+  NODE_VERSION: 24
+  TSX: npx --yes tsx@4.23.16
+
+jobs:
+  # ---------------------------------------------------------------- Linux x64 (glibc 2.28)
+  build-linux-x64:
+    runs-on: ubuntu-24.04
+    container: almalinux:8
+    timeout-minutes: 90
+    steps:
+      - name: Toolchain (AlmaLinux 8, gcc-toolset-13)
+        run: |
+          dnf -y install epel-release dnf-plugins-core
+          dnf config-manager --set-enabled powertools
+          dnf -y install gcc-toolset-13 make nasm gperf pkgconf-pkg-config python3.12 patchelf \
+            xz bzip2 tar gzip curl git findutils diffutils file which
+          python3.12 -m venv /opt/meson
+          /opt/meson/bin/pip install "meson==$MESON_VERSION" "ninja==$NINJA_VERSION"
+          echo /opt/meson/bin >> "$GITHUB_PATH"
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: tools/ffmpeg-lgpl/sources
+          key: sources-${{ hashFiles('tools/ffmpeg-lgpl/versions.env') }}
+      - name: Build
+        run: |
+          source /opt/rh/gcc-toolset-13/enable
+          bash tools/ffmpeg-lgpl/build.sh linux-x64
+      - name: Package
+        run: bash tools/ffmpeg-lgpl/package.sh linux-x64 "$RELEASE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux-x64
+          path: tools/ffmpeg-lgpl/dist/linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-linux-x64
+          path: tools/ffmpeg-lgpl/out
+
+  test-linux-x64:
+    needs: build-linux-x64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-linux-x64
+          path: dist
+      - name: Licence, flags, encoders, linkage (glibc <= 2.28)
+        run: |
+          chmod +x dist/ffmpeg dist/ffprobe
+          $TSX scripts/ffmpeg-lgpl/check-build.ts --dir dist --target linux-x64 --linkage
+      - name: Runs with the noopenh264 stub; libopenh264 reports unavailable
+        run: |
+          dist/ffmpeg -hide_banner -version | head -1
+          if dist/ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=d=1 -c:v libopenh264 -f null - 2> stub.log; then
+            echo "libopenh264 encoded with the stub: wrong library loaded" >&2; exit 1
+          fi
+          cat stub.log
+      - name: Cisco OpenH264 (test machine download, never redistributed)
+        run: |
+          source tools/ffmpeg-lgpl/versions.env
+          mkdir -p "$RUNNER_TEMP/openh264"
+          curl --fail --location --silent --show-error --proto '=https' -o cisco.so.bz2 "$CISCO_OPENH264_URL"
+          echo "$CISCO_OPENH264_SHA256  cisco.so.bz2" | sha256sum -c -
+          bunzip2 -c cisco.so.bz2 > "$RUNNER_TEMP/openh264/$OPENH264_SONAME"
+      - name: Tamil + Hindi captions, H.264 (Cisco OpenH264) + AAC
+        run: |
+          golden=()
+          [ -d scripts/ffmpeg-lgpl/fixtures/golden ] || golden=(--no-golden)
+          $TSX scripts/ffmpeg-lgpl/caption-test.ts --dir dist --target linux-x64 \
+            --out "captions out சோதனை" --library-path "$RUNNER_TEMP/openh264" "${golden[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captions-linux-x64
+          path: captions out சோதனை/*.png
+
+  # ---------------------------------------------------------------- Windows x64 (MinGW cross)
+  build-win32-x64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Toolchain (MinGW-w64)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 binutils-mingw-w64-x86-64 nasm pkg-config python3-venv
+          python3 -m venv /opt/meson
+          /opt/meson/bin/pip install "meson==$MESON_VERSION" "ninja==$NINJA_VERSION"
+          echo /opt/meson/bin >> "$GITHUB_PATH"
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: tools/ffmpeg-lgpl/sources
+          key: sources-${{ hashFiles('tools/ffmpeg-lgpl/versions.env') }}
+      - name: Build
+        run: bash tools/ffmpeg-lgpl/build.sh win32-x64
+      - name: Linkage (system DLLs only, no static Media Foundation import)
+        run: $TSX scripts/ffmpeg-lgpl/check-build.ts --dir tools/ffmpeg-lgpl/dist/win32-x64 --target win32-x64 --linkage-only
+      - name: Package
+        run: bash tools/ffmpeg-lgpl/package.sh win32-x64 "$RELEASE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-win32-x64
+          path: tools/ffmpeg-lgpl/dist/win32-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-win32-x64
+          path: tools/ffmpeg-lgpl/out
+
+  test-win32-x64:
+    needs: build-win32-x64
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-win32-x64
+          path: dist
+      - name: Licence, flags, encoders
+        run: $TSX scripts/ffmpeg-lgpl/check-build.ts --dir dist --target win32-x64
+      - name: Media Foundation on this runner
+        shell: pwsh
+        run: |
+          $f = Get-WindowsFeature Server-Media-Foundation -ErrorAction SilentlyContinue
+          if ($f) { "Server-Media-Foundation installed: $($f.Installed)" } else { 'no Server-Media-Foundation feature (not a Server SKU?)' }
+          if ($f -and -not $f.Installed) { Install-WindowsFeature Server-Media-Foundation | Format-List }
+          "mfplat.dll present: $(Test-Path "$env:SystemRoot\System32\mfplat.dll")"
+      - name: Tamil + Hindi captions, H.264 (h264_mf) + AAC
+        run: |
+          golden=()
+          [ -d scripts/ffmpeg-lgpl/fixtures/golden ] || golden=(--no-golden)
+          $TSX scripts/ffmpeg-lgpl/caption-test.ts --dir dist --target win32-x64 \
+            --out "captions out சோதனை" "${golden[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captions-win32-x64
+          path: captions out சோதனை/*.png
+
+  # ---------------------------------------------------------------- macOS arm64 + x64
+  build-darwin:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [darwin-arm64, darwin-x64]
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Toolchain
+        run: |
+          brew install nasm pkgconf
+          python3 -m venv /tmp/meson
+          /tmp/meson/bin/pip install "meson==$MESON_VERSION" "ninja==$NINJA_VERSION"
+          echo /tmp/meson/bin >> "$GITHUB_PATH"
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: tools/ffmpeg-lgpl/sources
+          key: sources-${{ hashFiles('tools/ffmpeg-lgpl/versions.env') }}
+      - name: Build
+        run: bash tools/ffmpeg-lgpl/build.sh ${{ matrix.target }}
+      - name: Linkage (only /usr/lib and /System, one architecture)
+        run: $TSX scripts/ffmpeg-lgpl/check-build.ts --dir tools/ffmpeg-lgpl/dist/${{ matrix.target }} --target ${{ matrix.target }} --linkage-only
+      - name: Package
+        run: bash tools/ffmpeg-lgpl/package.sh ${{ matrix.target }} "$RELEASE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: tools/ffmpeg-lgpl/dist/${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-${{ matrix.target }}
+          path: tools/ffmpeg-lgpl/out
+
+  test-darwin:
+    needs: build-darwin
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-15
+          - target: darwin-x64
+            runner: macos-15-intel # real Intel Mac; the last x86_64 macOS image (about Aug 2027)
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist
+      - name: Licence, flags, encoders
+        run: |
+          chmod +x dist/ffmpeg dist/ffprobe
+          $TSX scripts/ffmpeg-lgpl/check-build.ts --dir dist --target ${{ matrix.target }}
+      - name: Tamil + Hindi captions, H.264 (VideoToolbox) + AAC
+        run: |
+          golden=()
+          [ -d scripts/ffmpeg-lgpl/fixtures/golden ] || golden=(--no-golden)
+          $TSX scripts/ffmpeg-lgpl/caption-test.ts --dir dist --target ${{ matrix.target }} \
+            --out "captions out சோதனை" "${golden[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captions-${{ matrix.target }}
+          path: captions out சோதனை/*.png
+
+  # ---------------------------------------------------------------- draft release (tags only)
+  release:
+    if: startsWith(github.ref, 'refs/tags/lgpl-')
+    needs: [test-linux-x64, test-win32-x64, test-darwin]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: tools/ffmpeg-lgpl/sources
+          key: sources-${{ hashFiles('tools/ffmpeg-lgpl/versions.env') }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: out-*
+          path: tools/ffmpeg-lgpl/out
+          merge-multiple: true
+      - name: LGPL source bundle
+        run: bash tools/ffmpeg-lgpl/source-bundle.sh "$RELEASE"
+      - name: Combined checksums
+        run: |
+          cd "tools/ffmpeg-lgpl/out/$RELEASE"
+          sha256sum -- *.gz *.LICENSE buildconf-*.txt "source-$RELEASE.tar" > SHA256SUMS
+          cat SHA256SUMS
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE" --draft --verify-tag \
+            --title "LGPL FFmpeg $RELEASE" \
+            --notes "LGPL-2.1-or-later FFmpeg + ffprobe builds for VidTechy Studio. Licence notices: <target>.LICENSE. Complete source: source-$RELEASE.tar." \
+            tools/ffmpeg-lgpl/out/"$RELEASE"/*
