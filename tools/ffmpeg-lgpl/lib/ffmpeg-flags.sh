@@ -63,9 +63,9 @@ ffmpeg_configure_flags() {
         --enable-audiotoolbox \
         "--extra-cflags=-arch $arch -mmacosx-version-min=12.0" \
         "--extra-ldflags=-arch $arch -mmacosx-version-min=12.0"
-      if [ "$target" = darwin-x64 ]; then
-        printf '%s\n' --enable-cross-compile --target-os=darwin
-      fi
+      # Either arch may be built on either kind of Mac (CI builds both on Intel), so configure
+      # never runs test programs; harmless on a native build.
+      printf '%s\n' --enable-cross-compile --target-os=darwin
       ;;
     linux-x64)
       # libopenh264 is linked dynamically: the noopenh264 stub ships next to ffmpeg, and the

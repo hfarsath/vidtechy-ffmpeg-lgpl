@@ -191,9 +191,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Both build on Intel: GitHub's free arm64 macOS pool had no capacity on 2026-12-22,
+          # so arm64 is cross-compiled (clang -arch arm64). It is tested on real arm64 below.
           - target: darwin-arm64
-            runner: macos-15
-          - target: darwin-x64 # native Intel build; also keeps it out of the busy arm64 queue
+            runner: macos-15-intel
+          - target: darwin-x64
             runner: macos-15-intel
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
@@ -227,17 +229,10 @@ jobs:
           name: out-${{ matrix.target }}
           path: tools/ffmpeg-lgpl/out
 
-  test-darwin:
+  # Separate jobs, so x64 is never blocked while waiting for an arm64 runner.
+  test-darwin-x64:
     needs: build-darwin
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: darwin-arm64
-            runner: macos-15
-          - target: darwin-x64
-            runner: macos-15-intel # real Intel Mac; the last x86_64 macOS image (about Aug 2027)
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15-intel # real Intel Mac; the last x86_64 macOS image (about Aug 2027)
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -246,28 +241,57 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/download-artifact@v4
         with:
-          name: dist-${{ matrix.target }}
+          name: dist-darwin-x64
           path: dist
       - name: Licence, flags, encoders
         run: |
           chmod +x dist/ffmpeg dist/ffprobe
-          $TSX scripts/ffmpeg-lgpl/check-build.ts --dir dist --target ${{ matrix.target }}
+          $TSX scripts/ffmpeg-lgpl/check-build.ts --dir dist --target darwin-x64
       - name: Tamil + Hindi captions, H.264 (VideoToolbox) + AAC
         run: |
           golden=()
           [ -d scripts/ffmpeg-lgpl/fixtures/golden ] || golden=(--no-golden)
-          $TSX scripts/ffmpeg-lgpl/caption-test.ts --dir dist --target ${{ matrix.target }} \
+          $TSX scripts/ffmpeg-lgpl/caption-test.ts --dir dist --target darwin-x64 \
             --out "captions out சோதனை" "${golden[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: captions-${{ matrix.target }}
+          name: captions-darwin-x64
+          path: captions out சோதனை/*.png
+
+  test-darwin-arm64:
+    needs: build-darwin
+    runs-on: macos-15 # standard (free) arm64 runner
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-darwin-arm64
+          path: dist
+      - name: Licence, flags, encoders
+        run: |
+          chmod +x dist/ffmpeg dist/ffprobe
+          $TSX scripts/ffmpeg-lgpl/check-build.ts --dir dist --target darwin-arm64
+      - name: Tamil + Hindi captions, H.264 (VideoToolbox) + AAC
+        run: |
+          golden=()
+          [ -d scripts/ffmpeg-lgpl/fixtures/golden ] || golden=(--no-golden)
+          $TSX scripts/ffmpeg-lgpl/caption-test.ts --dir dist --target darwin-arm64 \
+            --out "captions out சோதனை" "${golden[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captions-darwin-arm64
           path: captions out சோதனை/*.png
 
   # ---------------------------------------------------------------- draft release (tags only)
   release:
     if: startsWith(github.ref, 'refs/tags/lgpl-')
-    needs: [test-linux-x64, test-win32-x64, test-darwin]
+    needs: [test-linux-x64, test-win32-x64, test-darwin-x64, test-darwin-arm64]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
