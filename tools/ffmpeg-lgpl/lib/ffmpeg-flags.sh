@@ -20,6 +20,8 @@ ffmpeg_configure_flags() {
   esac
 
   # Shared by every target. --disable-network: Studio downloads files itself, FFmpeg needs no TLS.
+  # No capture/playback devices (Studio renders files only; on Windows the vfwcap device would
+  # also import AVICAP32.dll).
   printf '%s\n' \
     --disable-autodetect \
     --enable-static \
@@ -29,6 +31,8 @@ ffmpeg_configure_flags() {
     --disable-doc \
     --disable-ffplay \
     --disable-network \
+    --disable-indevs \
+    --disable-outdevs \
     --enable-zlib \
     --enable-libfreetype \
     --enable-libharfbuzz \
