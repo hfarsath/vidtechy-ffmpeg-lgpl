@@ -93,7 +93,7 @@ extract_text() {
   local file_var="${1}_FILE"
   local tarball="$SOURCES/${!file_var}"
   local top
-  top="$(tar -tf "$tarball" | head -1 | cut -d/ -f1 || true)" # tar gets SIGPIPE from head
+  top="$(tar -tf "$tarball" 2>/dev/null | head -1 | cut -d/ -f1 || true)" # tar gets SIGPIPE from head
   [ -n "$top" ] || { echo "cannot list $tarball" >&2; return 1; }
   tar -xOf "$tarball" "$top/$2"
 }

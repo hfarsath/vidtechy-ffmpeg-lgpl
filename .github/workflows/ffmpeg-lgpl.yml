@@ -37,6 +37,9 @@ jobs:
     runs-on: ubuntu-24.04
     container: almalinux:8
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Toolchain (AlmaLinux 8, gcc-toolset-13)
         run: |

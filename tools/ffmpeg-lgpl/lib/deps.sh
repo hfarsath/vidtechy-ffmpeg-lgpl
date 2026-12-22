@@ -83,7 +83,7 @@ unpack() {
   local dest="$WORK/src"
   mkdir -p "$dest"
   local top
-  top="$(tar -tf "$SOURCES/$file" | head -1 | cut -d/ -f1 || true)" # tar gets SIGPIPE from head
+  top="$(tar -tf "$SOURCES/$file" 2>/dev/null | head -1 | cut -d/ -f1 || true)" # tar gets SIGPIPE from head
   [ -n "$top" ] || { echo "cannot list $SOURCES/$file" >&2; return 1; }
   rm -rf "${dest:?}/$top"
   tar -xf "$SOURCES/$file" -C "$dest"
@@ -203,7 +203,7 @@ build_libass() {
   esac
   meson_build "$(unpack LIBASS)" ${provider[@]+"${provider[@]}"} \
     -Dlibunibreak=disabled -Drequire-system-font-provider=true \
-    -Dtest=false -Dcompare=false -Dprofile=false -Dfuzz=false -Dcheckasm=false
+    -Dtest=disabled -Dcompare=disabled -Dprofile=disabled -Dfuzz=disabled -Dcheckasm=disabled
 }
 
 build_all_deps() {
