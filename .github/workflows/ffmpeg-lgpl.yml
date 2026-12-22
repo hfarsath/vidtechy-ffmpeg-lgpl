@@ -259,9 +259,12 @@ jobs:
           name: captions-darwin-x64
           path: captions out சோதனை/*.png
 
+  # Non-blocking: GitHub's free arm64 macOS runners are often out of capacity (the job is
+  # then cancelled after ~15 min in the queue). A real test failure still blocks the
+  # release (see release.if). Before each Studio release, test arm64 on a real Mac too.
   test-darwin-arm64:
     needs: build-darwin
-    runs-on: macos-15 # standard (free) arm64 runner
+    runs-on: macos-26 # standard (free) arm64 runner, = macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -290,7 +293,13 @@ jobs:
 
   # ---------------------------------------------------------------- draft release (tags only)
   release:
-    if: startsWith(github.ref, 'refs/tags/lgpl-')
+    # Waits for the arm64 test but only a failure there blocks; a capacity cancel does not.
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/lgpl-')
+      && needs.test-linux-x64.result == 'success'
+      && needs.test-win32-x64.result == 'success'
+      && needs.test-darwin-x64.result == 'success'
+      && needs.test-darwin-arm64.result != 'failure'
     needs: [test-linux-x64, test-win32-x64, test-darwin-x64, test-darwin-arm64]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
