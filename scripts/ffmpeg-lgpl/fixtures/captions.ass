@@ -2,6 +2,9 @@
 ; Caption test for the LGPL FFmpeg build: Tamil and Hindi lines whose correct rendering needs
 ; HarfBuzz shaping (conjuncts, vowel signs that reorder or split around the consonant).
 ; One line per second; the test grabs the frame at t = n + 0.5.
+; Sizes: libass (like VSFilter) makes the font's whole OS/2 win height equal \fs. Noto Sans
+; Devanagari is 1.91 em tall there, Noto Sans Tamil 1.24 em, so Devanagari gets \fs x 1.91/1.24
+; (64 -> 99) to match the Tamil letter size. Studio's caption writer must do the same per font.
 ScriptType: v4.00+
 PlayResX: 1280
 PlayResY: 720
@@ -11,7 +14,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Tamil,Noto Sans Tamil,64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,3,0,5,40,40,40,1
-Style: Hindi,Noto Sans Devanagari,96,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,3,0,5,40,40,40,1
+Style: Hindi,Noto Sans Devanagari,99,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,3,0,5,40,40,40,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -19,4 +22,4 @@ Dialogue: 0,0:00:00.00,0:00:01.00,Tamil,ta-1,0,0,0,,ஸ்ரீ க்ஷேத
 Dialogue: 0,0:00:01.00,0:00:02.00,Tamil,ta-2,0,0,0,,தமிழ் எழுத்துக்கள் சரியாக தெரிய வேண்டும்
 Dialogue: 0,0:00:02.00,0:00:03.00,Hindi,hi-1,0,0,0,,श्री क्षत्रिय कि हिंदी
 Dialogue: 0,0:00:03.00,0:00:04.00,Hindi,hi-2,0,0,0,,नमस्ते दुनिया यह एक परीक्षण है
-Dialogue: 0,0:00:04.00,0:00:05.00,Tamil,mixed,0,0,0,,வணக்கம் {\fnNoto Sans Devanagari}नमस्ते
+Dialogue: 0,0:00:04.00,0:00:05.00,Tamil,mixed,0,0,0,,வணக்கம் {\fnNoto Sans Devanagari\fs99}नमस्ते
