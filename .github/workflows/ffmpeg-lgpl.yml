@@ -318,7 +318,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          bash tools/ffmpeg-lgpl/release-notes.sh "$RELEASE" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" > "$RUNNER_TEMP/notes.md"
           gh release create "$RELEASE" --draft --verify-tag \
             --title "LGPL FFmpeg $RELEASE" \
-            --notes "LGPL-2.1-or-later FFmpeg + ffprobe builds for VidTechy Studio. Licence notices: <target>.LICENSE. Complete source: source-$RELEASE.tar." \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             tools/ffmpeg-lgpl/out/"$RELEASE"/*
